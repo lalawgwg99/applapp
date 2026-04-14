@@ -1,0 +1,632 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ProductCategory {
+  AIR_CONDITIONER
+  REFRIGERATOR
+  WASHING_MACHINE
+  TELEVISION
+}
+
+enum ServiceType {
+  AC_STANDARD_INSTALL
+  AC_SITE_SURVEY
+  FRIDGE_DELIVERY_INSTALL
+  WASHER_DELIVERY_INSTALL
+  TV_DELIVERY_INSTALL
+  TV_WALL_MOUNT
+}
+
+enum ServiceRequestStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  NEEDS_MORE_INFO
+  QUOTED
+  QUOTE_ACCEPTED
+  SCHEDULED
+  DISPATCHED
+  ON_SITE
+  INSTALLED
+  RECYCLE_IN_PROGRESS
+  SUBSIDY_IN_PROGRESS
+  COMPLETED
+  AFTER_SALES
+  CANCELLED
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  REQUIRES_SITE_SURVEY
+}
+
+enum QuoteStatus {
+  DRAFT
+  PUBLISHED
+  ACCEPTED
+  EXPIRED
+  REJECTED
+}
+
+enum QuoteLineItemType {
+  PRODUCT
+  STANDARD_INSTALL
+  DELIVERY
+  FLOOR_FEE
+  REMOTE_AREA_FEE
+  ACCESSORY
+  ENGINEERING
+  DISCOUNT
+  RECYCLE
+}
+
+enum WorkOrderStatus {
+  PENDING
+  CONFIRMED
+  EN_ROUTE
+  ARRIVED
+  INSTALLING
+  WAITING_CUSTOMER_APPROVAL
+  DONE
+  FAILED
+  CANCELLED
+}
+
+enum AssignmentStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum ChangeOrderStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  VOIDED
+}
+
+enum AttachmentKind {
+  SURVEY_PHOTO
+  DOCUMENT
+  BEFORE_PHOTO
+  AFTER_PHOTO
+  SIGNATURE
+}
+
+enum AttachmentOwnerType {
+  SERVICE_REQUEST
+  SITE_SURVEY
+  CHANGE_ORDER
+  COMPLETION_REPORT
+  RECYCLE_CASE
+  SUBSIDY_CASE
+  AFTER_SALES_TICKET
+}
+
+enum SubsidyStatus {
+  NOT_APPLICABLE
+  PENDING_DOCUMENTS
+  READY_TO_SUBMIT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum RecycleStatus {
+  NOT_REQUIRED
+  REQUESTED
+  PICKED_UP
+  COMPLETED
+  FAILED
+}
+
+enum AfterSalesStatus {
+  OPEN
+  TRIAGING
+  SCHEDULED
+  RESOLVED
+  CLOSED
+}
+
+enum StaffRole {
+  ADMIN
+  OPS
+  CS_AGENT
+  MANAGER
+}
+
+model Partner {
+  id             String           @id @default(cuid())
+  code           String           @unique
+  name           String
+  isActive       Boolean          @default(true)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  stores         PartnerStore[]
+  products       ProductSku[]
+  serviceRequests ServiceRequest[]
+}
+
+model PartnerStore {
+  id             String    @id @default(cuid())
+  partnerId      String
+  code           String
+  name           String
+  city           String?
+  district       String?
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  partner        Partner   @relation(fields: [partnerId], references: [id])
+  serviceRequests ServiceRequest[]
+
+  @@unique([partnerId, code])
+}
+
+model StaffUser {
+  id             String     @id @default(cuid())
+  name           String
+  phone          String     @unique
+  email          String?    @unique
+  passwordHash   String?
+  role           StaffRole
+  isActive       Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  createdQuotes  Quote[]    @relation("QuoteCreatedBy")
+  createdWorkOrders WorkOrder[] @relation("WorkOrderCreatedBy")
+}
+
+model Customer {
+  id             String           @id @default(cuid())
+  name           String
+  phone          String           @unique
+  email          String?
+  lineUserId     String?          @unique
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  serviceRequests ServiceRequest[]
+}
+
+model Address {
+  id             String           @id @default(cuid())
+  city           String
+  district       String
+  postalCode     String?
+  line1          String
+  line2          String?
+  floor          String?
+  hasElevator    Boolean?
+  buildingType   String?
+  latitude       Decimal?         @db.Decimal(10, 7)
+  longitude      Decimal?         @db.Decimal(10, 7)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  serviceRequests ServiceRequest[]
+}
+
+model ProductSku {
+  id             String           @id @default(cuid())
+  partnerId      String
+  skuCode        String           @unique
+  name           String
+  brand          String
+  category       ProductCategory
+  serviceType    ServiceType
+  capacitySpec   String?
+  widthMm        Int?
+  heightMm       Int?
+  depthMm        Int?
+  isActive       Boolean          @default(true)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  partner        Partner          @relation(fields: [partnerId], references: [id])
+  requestItems   ServiceRequestItem[]
+  ruleSets       ServiceRuleSet[]
+}
+
+model ServiceRuleSet {
+  id             String           @id @default(cuid())
+  skuId          String?
+  category       ProductCategory
+  serviceType    ServiceType
+  version        Int
+  name           String
+  effectiveFrom  DateTime
+  effectiveTo    DateTime?
+  standardScope  Json
+  surchargeRules Json
+  riskRules      Json
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  productSku     ProductSku?      @relation(fields: [skuId], references: [id])
+
+  @@unique([category, serviceType, version])
+}
+
+model ServiceZone {
+  id             String           @id @default(cuid())
+  code           String           @unique
+  name           String
+  city           String
+  district       String?
+  isRemoteArea   Boolean          @default(false)
+  isActive       Boolean          @default(true)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  capacitySlots  CapacitySlot[]
+  technicians    TechnicianZone[]
+  serviceRequests ServiceRequest[]
+}
+
+model CapacitySlot {
+  id             String           @id @default(cuid())
+  serviceZoneId  String
+  date           DateTime
+  startAt        DateTime
+  endAt          DateTime
+  serviceType    ServiceType
+  capacityTotal  Int
+  capacityBooked Int              @default(0)
+  isBlocked      Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  serviceZone    ServiceZone      @relation(fields: [serviceZoneId], references: [id])
+  workOrders     WorkOrder[]
+
+  @@index([serviceZoneId, date, serviceType])
+}
+
+model Technician {
+  id             String           @id @default(cuid())
+  code           String           @unique
+  name           String
+  phone          String           @unique
+  email          String?
+  isActive       Boolean          @default(true)
+  rating         Decimal?         @db.Decimal(3, 2)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  skills         TechnicianSkill[]
+  zones          TechnicianZone[]
+  assignments    WorkAssignment[]
+}
+
+model TechnicianSkill {
+  id             String           @id @default(cuid())
+  technicianId   String
+  serviceType    ServiceType
+  level          String?
+
+  technician     Technician       @relation(fields: [technicianId], references: [id])
+
+  @@unique([technicianId, serviceType])
+}
+
+model TechnicianZone {
+  id             String           @id @default(cuid())
+  technicianId   String
+  serviceZoneId  String
+
+  technician     Technician       @relation(fields: [technicianId], references: [id])
+  serviceZone    ServiceZone      @relation(fields: [serviceZoneId], references: [id])
+
+  @@unique([technicianId, serviceZoneId])
+}
+
+model ServiceRequest {
+  id             String                @id @default(cuid())
+  requestNo      String                @unique
+  partnerId      String
+  partnerStoreId String?
+  customerId     String
+  addressId      String
+  serviceZoneId  String?
+  status         ServiceRequestStatus  @default(DRAFT)
+  category       ProductCategory
+  externalOrderNo String?
+  sourceChannel  String?
+  contactName    String
+  contactPhone   String
+  preferredDate  DateTime?
+  preferredNote  String?
+  requiresRecycle Boolean             @default(false)
+  requiresSubsidy Boolean             @default(false)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  partner        Partner               @relation(fields: [partnerId], references: [id])
+  partnerStore   PartnerStore?         @relation(fields: [partnerStoreId], references: [id])
+  customer       Customer              @relation(fields: [customerId], references: [id])
+  address        Address               @relation(fields: [addressId], references: [id])
+  serviceZone    ServiceZone?          @relation(fields: [serviceZoneId], references: [id])
+  items          ServiceRequestItem[]
+  siteSurvey     SiteSurvey?
+  riskAssessments RiskAssessment[]
+  quotes         Quote[]
+  workOrders     WorkOrder[]
+  recycleCases   RecycleCase[]
+  subsidyCases   SubsidyCase[]
+  afterSalesTickets AfterSalesTicket[]
+  attachments    Attachment[]
+
+  @@index([status, category, createdAt])
+  @@index([partnerId, externalOrderNo])
+  @@index([serviceZoneId, preferredDate])
+}
+
+model ServiceRequestItem {
+  id             String           @id @default(cuid())
+  serviceRequestId String
+  productSkuId   String
+  serviceType    ServiceType
+  quantity       Int              @default(1)
+  unitPrice      Int?
+  createdAt      DateTime         @default(now())
+
+  serviceRequest ServiceRequest   @relation(fields: [serviceRequestId], references: [id])
+  productSku     ProductSku       @relation(fields: [productSkuId], references: [id])
+}
+
+model SiteSurvey {
+  id             String           @id @default(cuid())
+  serviceRequestId String         @unique
+  version        Int              @default(1)
+  submittedAt    DateTime?
+  reviewedAt     DateTime?
+  reviewNote     String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  serviceRequest ServiceRequest   @relation(fields: [serviceRequestId], references: [id])
+  answers        SurveyAnswer[]
+  attachments    Attachment[]
+}
+
+model SurveyAnswer {
+  id             String           @id @default(cuid())
+  siteSurveyId   String
+  questionKey    String
+  valueText      String?
+  valueNumber    Float?
+  valueBoolean   Boolean?
+  valueJson      Json?
+
+  siteSurvey     SiteSurvey       @relation(fields: [siteSurveyId], references: [id])
+
+  @@unique([siteSurveyId, questionKey])
+}
+
+model RiskAssessment {
+  id             String           @id @default(cuid())
+  serviceRequestId String
+  version        Int
+  level          RiskLevel
+  conclusion     String
+  requiresManualReview Boolean    @default(false)
+  requiresSiteSurvey Boolean      @default(false)
+  ruleSnapshot   Json
+  createdAt      DateTime         @default(now())
+
+  serviceRequest ServiceRequest   @relation(fields: [serviceRequestId], references: [id])
+
+  @@unique([serviceRequestId, version])
+  @@index([level, createdAt])
+}
+
+model Quote {
+  id             String           @id @default(cuid())
+  serviceRequestId String
+  quoteNo        String           @unique
+  version        Int
+  status         QuoteStatus      @default(DRAFT)
+  currency       String           @default("TWD")
+  subtotalAmount Int
+  discountAmount Int              @default(0)
+  grandTotalAmount Int
+  note           String?
+  validUntil     DateTime?
+  createdById    String
+  publishedAt    DateTime?
+  acceptedAt     DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  serviceRequest ServiceRequest   @relation(fields: [serviceRequestId], references: [id])
+  createdBy      StaffUser        @relation("QuoteCreatedBy", fields: [createdById], references: [id])
+  lineItems      QuoteLineItem[]
+
+  @@unique([serviceRequestId, version])
+}
+
+model QuoteLineItem {
+  id             String            @id @default(cuid())
+  quoteId        String
+  type           QuoteLineItemType
+  label          String
+  quantity       Int               @default(1)
+  unitAmount     Int
+  totalAmount    Int
+  sortOrder      Int               @default(0)
+
+  quote          Quote             @relation(fields: [quoteId], references: [id])
+}
+
+model WorkOrder {
+  id             String           @id @default(cuid())
+  serviceRequestId String
+  capacitySlotId String?
+  workOrderNo    String           @unique
+  status         WorkOrderStatus  @default(PENDING)
+  scheduledDate  DateTime?
+  scheduledStartAt DateTime?
+  scheduledEndAt DateTime?
+  estimatedMinutes Int?
+  createdById    String
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  serviceRequest ServiceRequest   @relation(fields: [serviceRequestId], references: [id])
+  capacitySlot   CapacitySlot?    @relation(fields: [capacitySlotId], references: [id])
+  createdBy      StaffUser        @relation("WorkOrderCreatedBy", fields: [createdById], references: [id])
+  assignments    WorkAssignment[]
+  changeOrders   ChangeOrder[]
+  completionReports CompletionReport[]
+
+  @@index([status, scheduledDate])
+}
+
+model WorkAssignment {
+  id             String           @id @default(cuid())
+  workOrderId    String
+  technicianId   String
+  status         AssignmentStatus @default(PENDING)
+  acceptedAt     DateTime?
+  rejectedAt     DateTime?
+  rejectReason   String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  workOrder      WorkOrder        @relation(fields: [workOrderId], references: [id])
+  technician     Technician       @relation(fields: [technicianId], references: [id])
+
+  @@unique([workOrderId, technicianId])
+}
+
+model ChangeOrder {
+  id             String             @id @default(cuid())
+  workOrderId    String
+  changeOrderNo  String             @unique
+  status         ChangeOrderStatus  @default(PENDING_APPROVAL)
+  reason         String
+  totalAmount    Int
+  customerApprovedAt DateTime?
+  customerApproverName String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  workOrder      WorkOrder          @relation(fields: [workOrderId], references: [id])
+  lineItems      ChangeOrderLineItem[]
+  attachments    Attachment[]
+}
+
+model ChangeOrderLineItem {
+  id             String           @id @default(cuid())
+  changeOrderId  String
+  label          String
+  quantity       Int              @default(1)
+  unitAmount     Int
+  totalAmount    Int
+
+  changeOrder    ChangeOrder      @relation(fields: [changeOrderId], references: [id])
+}
+
+model CompletionReport {
+  id             String           @id @default(cuid())
+  workOrderId    String
+  reportNo       String           @unique
+  checkedInAt    DateTime?
+  completedAt    DateTime?
+  customerSignedAt DateTime?
+  customerSignerName String?
+  summary        String?
+  safetyChecklist Json?
+  recycleCompleted Boolean        @default(false)
+  createdAt      DateTime         @default(now())
+
+  workOrder      WorkOrder        @relation(fields: [workOrderId], references: [id])
+  attachments    Attachment[]
+}
+
+model RecycleCase {
+  id             String           @id @default(cuid())
+  serviceRequestId String
+  status         RecycleStatus    @default(NOT_REQUIRED)
+  oldProductCategory ProductCategory?
+  quantity       Int              @default(0)
+  requiresDisassembly Boolean     @default(false)
+  receiptNo      String?
+  completedAt    DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  serviceRequest ServiceRequest   @relation(fields: [serviceRequestId], references: [id])
+  attachments    Attachment[]
+}
+
+model SubsidyCase {
+  id             String           @id @default(cuid())
+  serviceRequestId String
+  status         SubsidyStatus    @default(NOT_APPLICABLE)
+  programName    String?
+  submittedAt    DateTime?
+  approvedAt     DateTime?
+  rejectedReason String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  serviceRequest ServiceRequest   @relation(fields: [serviceRequestId], references: [id])
+  attachments    Attachment[]
+}
+
+model AfterSalesTicket {
+  id             String           @id @default(cuid())
+  serviceRequestId String
+  ticketNo       String           @unique
+  issueType      String
+  description    String
+  status         AfterSalesStatus @default(OPEN)
+  resolutionNote String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  serviceRequest ServiceRequest   @relation(fields: [serviceRequestId], references: [id])
+  attachments    Attachment[]
+}
+
+model Attachment {
+  id             String             @id @default(cuid())
+  serviceRequestId String?
+  siteSurveyId   String?
+  changeOrderId  String?
+  completionReportId String?
+  recycleCaseId  String?
+  subsidyCaseId  String?
+  afterSalesTicketId String?
+  ownerType      AttachmentOwnerType
+  kind           AttachmentKind
+  fileName       String
+  fileUrl        String
+  mimeType       String?
+  fileSize       Int?
+  createdAt      DateTime           @default(now())
+
+  serviceRequest ServiceRequest?    @relation(fields: [serviceRequestId], references: [id])
+  siteSurvey     SiteSurvey?        @relation(fields: [siteSurveyId], references: [id])
+  changeOrder    ChangeOrder?       @relation(fields: [changeOrderId], references: [id])
+  completionReport CompletionReport? @relation(fields: [completionReportId], references: [id])
+  recycleCase    RecycleCase?       @relation(fields: [recycleCaseId], references: [id])
+  subsidyCase    SubsidyCase?       @relation(fields: [subsidyCaseId], references: [id])
+  afterSalesTicket AfterSalesTicket? @relation(fields: [afterSalesTicketId], references: [id])
+
+  @@index([ownerType, createdAt])
+}

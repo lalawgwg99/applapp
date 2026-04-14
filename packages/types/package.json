@@ -1,0 +1,11 @@
+{
+  "name": "@repo/types",
+  "version": "0.0.1",
+  "dependencies": {
+    "@prisma/client": "^5.22.0"
+  },
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
